@@ -82,6 +82,25 @@ export interface Machine {
   created_at: string
 }
 
+export interface MachineAssignmentReception {
+  received_by: string
+  guide_number: string
+  date: string
+}
+
+export interface MachineAssignment {
+  id: string
+  machine_id: string | null
+  requested_by: string
+  delivery_date: string
+  items: WorkOrderItem[]
+  observations: string
+  reception: MachineAssignmentReception
+  signature_url: string | null
+  created_by: string | null
+  created_at: string
+}
+
 export type ChecklistType = 'vehiculo' | 'bodega' | 'conductor' | 'epp' | 'revision_tecnica' | 'grua_horquilla'
 export type ChecklistStatus = 'pendiente' | 'completado' | 'aprobado' | 'rechazado'
 

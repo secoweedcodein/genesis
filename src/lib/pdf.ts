@@ -1,5 +1,5 @@
 import type { jsPDF } from 'jspdf'
-import type { Checklist, Vehicle, WorkOrder } from '@/types'
+import type { Checklist, MachineAssignment, Vehicle, WorkOrder } from '@/types'
 import { CHECKLIST_TEMPLATES, PDF_HEADER, WORK_ORDER_STATUS, PRIORITY, CHECKLIST_TYPE_LABELS } from './constants'
 import { formatDate } from './utils'
 
@@ -243,6 +243,103 @@ export async function generateWorkOrderPdf(order: WorkOrder, items?: WorkOrder['
 
   drawFooter(doc)
   doc.save(`${order.code}-orden-de-trabajo.pdf`)
+}
+
+/* ------------------------- Machine assignment ------------------------- */
+
+export async function generateMachineAssignmentPdf(assignment: MachineAssignment, machineName = '') {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const cursor: Cursor = { y: M, page: 1 }
+  drawHeader(doc, cursor, 'ENTREGA DE MÁQUINAS Y EQUIPOS')
+  doc.setTextColor(...BLACK)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.text('Formulario de entrega y recepción', M, cursor.y)
+  cursor.y += 10
+
+  sectionTitle(doc, cursor, 'Datos de entrega')
+  infoGrid(doc, cursor, [
+    ['Solicitado por', assignment.requested_by],
+    ['Fecha entrega', formatDate(assignment.delivery_date)],
+    ['Equipo asociado', machineName || 'Sin equipo asociado'],
+  ])
+
+  sectionTitle(doc, cursor, 'Detalle de equipos')
+  const cols = [
+    { label: '#', x: M, w: 9 },
+    { label: 'Descripción', x: M + 9, w: CONTENT_W - 67 },
+    { label: 'C. Costo', x: M + CONTENT_W - 58, w: 28 },
+    { label: 'Referencia', x: M + CONTENT_W - 30, w: 30 },
+  ]
+  const drawTableHeader = () => {
+    doc.setFillColor(...BRAND)
+    doc.rect(M, cursor.y, CONTENT_W, 7, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    cols.forEach((col) => doc.text(col.label, col.x + 1.5, cursor.y + 4.6))
+    cursor.y += 7
+  }
+  drawTableHeader()
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  assignment.items.slice(0, 15).forEach((item, index) => {
+    const description = doc.splitTextToSize(item.description || '—', cols[1].w - 3)
+    const rowHeight = Math.max(7, description.length * 3.6 + 3)
+    if (cursor.y + rowHeight > PAGE_H - 18) {
+      newPage(doc, cursor)
+      drawTableHeader()
+    }
+    if (index % 2 === 0) {
+      doc.setFillColor(248, 249, 252)
+      doc.rect(M, cursor.y, CONTENT_W, rowHeight, 'F')
+    }
+    doc.setDrawColor(225, 227, 235)
+    doc.rect(M, cursor.y, CONTENT_W, rowHeight)
+    doc.setTextColor(...BLACK)
+    doc.text(String(index + 1), cols[0].x + 2, cursor.y + 4.5)
+    doc.text(description, cols[1].x + 1.5, cursor.y + 4.5)
+    doc.text(item.cost_center || '—', cols[2].x + 1.5, cursor.y + 4.5)
+    doc.text(item.reference || '—', cols[3].x + 1.5, cursor.y + 4.5)
+    cursor.y += rowHeight
+  })
+  cursor.y += 6
+
+  sectionTitle(doc, cursor, 'Observaciones')
+  doc.setFontSize(8.5)
+  doc.setTextColor(...BLACK)
+  const observations = doc.splitTextToSize(assignment.observations || 'Sin observaciones.', CONTENT_W)
+  ensureSpace(doc, cursor, observations.length * 4 + 5)
+  doc.text(observations, M, cursor.y)
+  cursor.y += observations.length * 4 + 6
+
+  sectionTitle(doc, cursor, 'Datos de recepción')
+  infoGrid(doc, cursor, [
+    ['Recepcionado por', assignment.reception?.received_by || '—'],
+    ['N° de guía', assignment.reception?.guide_number || '—'],
+    ['Fecha', formatDate(assignment.reception?.date)],
+    ['', ''],
+  ])
+
+  ensureSpace(doc, cursor, 40)
+  const signature = await toDataUrl(assignment.signature_url || '')
+  if (signature) {
+    try {
+      doc.addImage(signature, 'PNG', M, cursor.y, 60, 25)
+      cursor.y += 27
+    } catch {
+      /* Ignore invalid signature images so the form can still be exported. */
+    }
+  }
+  doc.setDrawColor(...BLACK)
+  doc.line(M, cursor.y, M + 60, cursor.y)
+  doc.setFontSize(8)
+  doc.setTextColor(...GRAY)
+  doc.text('Firma de recepción', M, cursor.y + 4)
+
+  drawFooter(doc)
+  doc.save(`entrega-equipos-${assignment.id.slice(0, 8)}.pdf`)
 }
 
 /* ------------------------------- Checklist ------------------------------- */

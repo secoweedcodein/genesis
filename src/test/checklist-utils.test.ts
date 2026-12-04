@@ -16,6 +16,13 @@ describe('checklist-utils', () => {
     expect(state.motor_frenos).toHaveLength(7)
   })
 
+  it('incluye el checklist C-013 con 10 revisiones y 5 elementos de EPP', () => {
+    const state = emptyAnswers('grua_horquilla')
+    expect(state.general).toHaveLength(10)
+    expect(state.epp).toHaveLength(5)
+    expect(computeProgress('grua_horquilla', state).total).toBe(15)
+  })
+
   it('setAnswer crea y actualiza respuestas sin mutar el estado', () => {
     const state = emptyAnswers('bodega')
     const next = setAnswer(state, 'verificacion_general', 'orden_aseo', { value: 'SI' })

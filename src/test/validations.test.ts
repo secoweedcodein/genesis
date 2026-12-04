@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { workOrderSchema, vehicleSchema, loginSchema, checklistMetaSchema } from '@/lib/validations'
+import {
+  workOrderSchema,
+  vehicleSchema,
+  loginSchema,
+  checklistMetaSchema,
+  machineAssignmentSchema,
+} from '@/lib/validations'
 
 const validItems = Array.from({ length: 15 }, (_, i) => ({
   id: `item-${i + 1}`,
@@ -30,6 +36,17 @@ describe('validaciones', () => {
     expect(workOrderSchema.safeParse(base).success).toBe(true)
     expect(workOrderSchema.safeParse({ ...base, title: 'a' }).success).toBe(false)
     expect(workOrderSchema.safeParse({ ...base, items: validItems.slice(0, 14) }).success).toBe(false)
+  })
+
+  it('machineAssignmentSchema exige solicitante, fecha y 15 filas', () => {
+    const base = {
+      requested_by: 'Camila Rojas',
+      delivery_date: '2026-01-10',
+      items: validItems,
+      reception: { received_by: '', guide_number: '', date: '' },
+    }
+    expect(machineAssignmentSchema.safeParse(base).success).toBe(true)
+    expect(machineAssignmentSchema.safeParse({ ...base, items: validItems.slice(0, 14) }).success).toBe(false)
   })
 
   it('vehicleSchema convierte números y valida estado', () => {

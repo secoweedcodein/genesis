@@ -57,6 +57,20 @@ export const machineSchema = z.object({
 })
 export type MachineValues = z.infer<typeof machineSchema>
 
+export const machineAssignmentSchema = z.object({
+  machine_id: z.string().nullable().optional(),
+  requested_by: z.string().min(2, 'Ingresa quién solicita'),
+  delivery_date: z.string().min(1, 'Ingresa la fecha de entrega'),
+  observations: z.string().optional().default(''),
+  reception: z.object({
+    received_by: z.string().optional().default(''),
+    guide_number: z.string().optional().default(''),
+    date: z.string().optional().default(''),
+  }),
+  items: z.array(workOrderItemSchema).length(15),
+})
+export type MachineAssignmentValues = z.infer<typeof machineAssignmentSchema>
+
 export const checklistMetaSchema = z.object({
   vehicle_id: z.string().nullable().optional(),
   work_order_id: z.string().nullable().optional(),

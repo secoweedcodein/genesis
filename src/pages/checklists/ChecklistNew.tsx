@@ -52,8 +52,14 @@ export function ChecklistNewPage() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
 
+  const availableTypes = TYPES.filter((item) => {
+    if (user?.role === 'admin' || user?.role === 'supervisor') return true
+    if (user?.role === 'bodega') return item === 'bodega'
+    return item !== 'bodega'
+  })
   const paramType = params.get('type')
-  const type: ChecklistType | null = isChecklistType(paramType) ? paramType : null
+  const type: ChecklistType | null =
+    isChecklistType(paramType) && availableTypes.includes(paramType) ? paramType : null
   const template = type ? CHECKLIST_TEMPLATES[type] : null
 
   const [answers, setAnswers] = useState<AnswersState>({})
@@ -173,7 +179,7 @@ export function ChecklistNewPage() {
           }
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {TYPES.map((t) => {
+          {availableTypes.map((t) => {
             const tpl = CHECKLIST_TEMPLATES[t]
             const Icon = ICONS[tpl.icon] ?? ClipboardCheck
             return (

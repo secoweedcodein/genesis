@@ -9,6 +9,7 @@ import { WorkOrderFormPage } from '@/pages/work-orders/WorkOrderForm'
 import { WorkOrderDetailPage } from '@/pages/work-orders/WorkOrderDetail'
 import { VehiclesPage } from '@/pages/vehicles/Vehicles'
 import { MachinesPage } from '@/pages/machines/Machines'
+import { MachineAssignmentsPage } from '@/pages/machines/MachineAssignments'
 import { ChecklistsPage } from '@/pages/checklists/Checklists'
 import { ChecklistNewPage } from '@/pages/checklists/ChecklistNew'
 import { ChecklistDetailPage } from '@/pages/checklists/ChecklistDetail'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="work-orders/:id/edit" element={<WorkOrderFormPage />} />
         <Route path="vehicles" element={<VehiclesPage />} />
         <Route path="machines" element={<MachinesPage />} />
+        <Route path="machines/assignments" element={<MachineAssignmentsPage />} />
         <Route path="checklists" element={<ChecklistsPage />} />
         <Route path="checklists/new" element={<ChecklistNewPage />} />
         <Route path="checklists/:id" element={<ChecklistDetailPage />} />

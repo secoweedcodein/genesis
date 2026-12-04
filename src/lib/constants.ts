@@ -84,7 +84,7 @@ export const CHECKLIST_STATUS: Record<string, { label: string; className: string
 
 export const CHECKLIST_TYPE_LABELS: Record<ChecklistType, string> = {
   vehiculo: 'Checklist de Vehículo',
-  bodega: 'Checklist de Bodega',
+  bodega: 'Checklist de Bodega (GENESIS C-005)',
   conductor: 'Checklist de Conductor',
   epp: 'Checklist de EPP',
   revision_tecnica: 'Revisión Técnica',
@@ -144,7 +144,7 @@ const SI_NO = (na = false): ChecklistOption[] => [
 export const CHECKLIST_TEMPLATES: Record<ChecklistType, ChecklistTemplate> = {
   vehiculo: {
     type: 'vehiculo',
-    title: 'Checklist de Vehículo',
+    title: 'Chequeo Semanal de Vehículo',
     description: 'Inspección integral del estado mecánico, eléctrico y de seguridad del vehículo.',
     icon: 'Car',
     options: OK_OPTIONS,
@@ -250,7 +250,7 @@ export const CHECKLIST_TEMPLATES: Record<ChecklistType, ChecklistTemplate> = {
   },
   bodega: {
     type: 'bodega',
-    title: 'Checklist de Bodega',
+    title: 'Checklist de Bodega (GENESIS C-005)',
     description: 'Verificación general de las condiciones de la bodega y sus instalaciones.',
     icon: 'Package',
     options: SI_NO(true),

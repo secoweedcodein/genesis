@@ -6,6 +6,7 @@ import type {
   Checklist,
   ChecklistType,
   Machine,
+  MachineAssignment,
   Notification,
   Profile,
   Vehicle,
@@ -282,6 +283,61 @@ export async function updateMachine(id: string, payload: Partial<MachinePayload>
   const { data, error } = await supabase.from('machines').update(payload).eq('id', id).select('*').single()
   if (error) throw error
   return data as Machine
+}
+
+/* ------------------------- Machine assignments ------------------------- */
+
+export type MachineAssignmentPayload = Omit<MachineAssignment, 'id' | 'created_by' | 'created_at'>
+
+export async function listMachineAssignments(): Promise<MachineAssignment[]> {
+  if (!isSupabaseConfigured) {
+    return [...loadDemoDB().machine_assignments].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  }
+  const { data, error } = await supabase
+    .from('machine_assignments')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as MachineAssignment[]
+}
+
+export async function createMachineAssignment(
+  payload: MachineAssignmentPayload,
+  ctx: ActivityContext,
+): Promise<MachineAssignment> {
+  if (!isSupabaseConfigured) {
+    const db = loadDemoDB()
+    const assignment: MachineAssignment = {
+      ...payload,
+      id: uid('ma'),
+      created_by: ctx.user_id,
+      created_at: now(),
+    }
+    db.machine_assignments.unshift(assignment)
+    saveDemoDB(db)
+    await logActivity({
+      entity_type: 'machine_assignment',
+      entity_id: assignment.id,
+      action: 'creado',
+      description: `Entrega de equipos solicitada por ${assignment.requested_by}`,
+      ...ctx,
+    })
+    return assignment
+  }
+  const { data, error } = await supabase
+    .from('machine_assignments')
+    .insert({ ...payload, created_by: ctx.user_id })
+    .select('*')
+    .single()
+  if (error) throw error
+  await logActivity({
+    entity_type: 'machine_assignment',
+    entity_id: data.id,
+    action: 'creado',
+    description: `Entrega de equipos solicitada por ${payload.requested_by}`,
+    ...ctx,
+  })
+  return data as MachineAssignment
 }
 
 /* ----------------------------- Checklists ----------------------------- */

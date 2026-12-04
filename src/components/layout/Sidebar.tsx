@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Car,
   Cog,
+  FileText,
   CheckSquare,
   Users,
   X,
@@ -16,7 +17,8 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/work-orders', label: 'Órdenes de Trabajo', icon: ClipboardList },
   { to: '/vehicles', label: 'Vehículos', icon: Car },
-  { to: '/machines', label: 'Máquinas en Cargo', icon: Cog },
+  { to: '/machines', label: 'Máquinas en Cargo', icon: Cog, end: true },
+  { to: '/machines/assignments', label: 'Entrega de Equipos', icon: FileText },
   { to: '/checklists', label: 'Checklists', icon: CheckSquare },
   { to: '/users', label: 'Usuarios', icon: Users, adminOnly: true },
 ]

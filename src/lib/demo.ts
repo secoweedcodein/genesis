@@ -2,6 +2,7 @@ import type {
   ActivityLog,
   Checklist,
   Machine,
+  MachineAssignment,
   Notification,
   Profile,
   Vehicle,
@@ -13,6 +14,7 @@ export interface DemoDB {
   work_orders: WorkOrder[]
   vehicles: Vehicle[]
   machines: Machine[]
+  machine_assignments: MachineAssignment[]
   checklists: Checklist[]
   notifications: Notification[]
   activity_log: ActivityLog[]
@@ -420,7 +422,7 @@ function seed(): DemoDB {
     { id: 'act-4', entity_type: 'checklist', entity_id: 'chk-1', action: 'creado', description: 'Checklist Vehículo BCD-421 completado', user_id: 'demo-operador', user_name: 'Matías Silva', created_at: iso(3, 9) },
   ]
 
-  return { profiles, work_orders, vehicles, machines, checklists, notifications, activity_log }
+  return { profiles, work_orders, vehicles, machines, machine_assignments: [], checklists, notifications, activity_log }
 }
 
 export function loadDemoDB(): DemoDB {
@@ -432,7 +434,10 @@ export function loadDemoDB(): DemoDB {
     return db
   }
   try {
-    return JSON.parse(raw) as DemoDB
+    const stored = JSON.parse(raw) as Partial<DemoDB>
+    const db = { ...stored, machine_assignments: stored.machine_assignments ?? [] } as DemoDB
+    window.localStorage.setItem(KEY, JSON.stringify(db))
+    return db
   } catch {
     const db = seed()
     window.localStorage.setItem(KEY, JSON.stringify(db))
