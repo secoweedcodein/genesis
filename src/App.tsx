@@ -14,6 +14,7 @@ import { ChecklistsPage } from '@/pages/checklists/Checklists'
 import { ChecklistNewPage } from '@/pages/checklists/ChecklistNew'
 import { ChecklistDetailPage } from '@/pages/checklists/ChecklistDetail'
 import { UsersPage } from '@/pages/Users'
+import { ReportsPage } from '@/pages/Reports'
 
 export default function App() {
   return (
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="checklists" element={<ChecklistsPage />} />
         <Route path="checklists/new" element={<ChecklistNewPage />} />
         <Route path="checklists/:id" element={<ChecklistDetailPage />} />
+        <Route path="reports" element={<ReportsPage />} />
         <Route
           path="users"
           element={

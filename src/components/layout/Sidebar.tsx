@@ -8,23 +8,32 @@ import {
   CheckSquare,
   Users,
   X,
+  BarChart3,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/Logo'
 import { useAuth } from '@/hooks/useAuth'
 
-const NAV = [
+const NAV: Array<{
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  end?: boolean
+  adminOnly?: boolean
+  permission?: 'view_reports'
+}> = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/work-orders', label: 'Órdenes de Trabajo', icon: ClipboardList },
   { to: '/vehicles', label: 'Vehículos', icon: Car },
   { to: '/machines', label: 'Máquinas en Cargo', icon: Cog, end: true },
   { to: '/machines/assignments', label: 'Entrega de Equipos', icon: FileText },
   { to: '/checklists', label: 'Checklists', icon: CheckSquare },
+  { to: '/reports', label: 'Reportes', icon: BarChart3, permission: 'view_reports' },
   { to: '/users', label: 'Usuarios', icon: Users, adminOnly: true },
 ]
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user } = useAuth()
+  const { user, can } = useAuth()
 
   return (
     <>
@@ -52,7 +61,10 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           <p className="px-3 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
             Operaciones
           </p>
-          {NAV.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
+          {NAV.filter(
+            (item) =>
+              (!item.adminOnly || user?.role === 'admin') && (!item.permission || can(item.permission)),
+          ).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

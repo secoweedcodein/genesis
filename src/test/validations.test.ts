@@ -27,7 +27,7 @@ describe('validaciones', () => {
       client: 'Minera',
       requested_by: 'Camila',
       priority: 'alta',
-      status: 'pendiente',
+      status: 'pendiente_aprobacion',
       reception_date: '2026-01-01',
       delivery_date: '2026-01-10',
       reception: { received_by: '', guide_number: '', date: '' },

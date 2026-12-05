@@ -18,3 +18,4 @@ export const supabase = isSupabaseConfigured
     }) as ReturnType<typeof createClient>)
 
 export const STORAGE_BUCKET = 'signatures'
+export const WORK_ORDER_BUCKET = 'work-order-files'

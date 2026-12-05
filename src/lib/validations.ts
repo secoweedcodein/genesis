@@ -13,17 +13,34 @@ export const workOrderItemSchema = z.object({
   reference: z.string(),
 })
 
+export const workOrderStatusSchema = z.enum([
+  'borrador',
+  'pendiente_aprobacion',
+  'aprobada',
+  'asignada',
+  'en_ejecucion',
+  'en_espera',
+  'finalizada',
+  'cerrada',
+  'cancelada',
+])
+
 export const workOrderSchema = z.object({
   title: z.string().min(3, 'El título debe tener al menos 3 caracteres'),
   description: z.string().optional().default(''),
+  work_type: z.string().optional().default('general'),
   client: z.string().min(2, 'Ingresa el cliente'),
   location: z.string().optional().default(''),
   requested_by: z.string().min(2, 'Ingresa quién solicita'),
   priority: z.enum(['baja', 'media', 'alta', 'urgente']),
-  status: z.enum(['pendiente', 'en_progreso', 'en_revision', 'completada', 'cancelada']),
+  status: workOrderStatusSchema,
   assigned_to: z.string().nullable().optional(),
+  vehicle_id: z.string().nullable().optional(),
+  machine_id: z.string().nullable().optional(),
   reception_date: z.string().min(1, 'Ingresa la fecha de recepción'),
   delivery_date: z.string().min(1, 'Ingresa la fecha de entrega'),
+  scheduled_date: z.string().optional().default(''),
+  start_date: z.string().optional().default(''),
   observations: z.string().optional().default(''),
   reception: z.object({
     received_by: z.string().optional().default(''),
@@ -33,6 +50,39 @@ export const workOrderSchema = z.object({
   items: z.array(workOrderItemSchema).length(15),
 })
 export type WorkOrderValues = z.infer<typeof workOrderSchema>
+
+export const workOrderProgressSchema = z.object({
+  description: z.string().min(3, 'Describe el avance realizado'),
+  observation: z.string().optional().default(''),
+  progress: z.coerce.number().int().min(0).max(100),
+})
+export type WorkOrderProgressValues = z.infer<typeof workOrderProgressSchema>
+
+export const workOrderMaterialSchema = z.object({
+  name: z.string().min(2, 'Ingresa el nombre del material'),
+  description: z.string().optional().default(''),
+  quantity: z.coerce.number().positive('La cantidad debe ser mayor a cero'),
+  unit: z.string().min(1, 'Selecciona una unidad'),
+  observations: z.string().optional().default(''),
+})
+export type WorkOrderMaterialValues = z.infer<typeof workOrderMaterialSchema>
+
+export const workOrderCloseSchema = z.object({
+  close_notes: z.string().min(10, 'Describe el trabajo realizado (mínimo 10 caracteres)'),
+  close_result: z.string().optional().default(''),
+  observation: z.string().optional().default(''),
+})
+export type WorkOrderCloseValues = z.infer<typeof workOrderCloseSchema>
+
+export const workOrderTransitionSchema = z.object({
+  to_status: workOrderStatusSchema,
+  observation: z.string().optional().default(''),
+  cancellation_reason: z.string().optional(),
+  reopen_reason: z.string().optional(),
+  close_notes: z.string().optional(),
+  close_result: z.string().optional(),
+})
+export type WorkOrderTransitionValues = z.infer<typeof workOrderTransitionSchema>
 
 export const vehicleSchema = z.object({
   plate: z.string().min(4, 'Ingresa la patente'),

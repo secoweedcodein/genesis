@@ -1,6 +1,24 @@
 import type { jsPDF } from 'jspdf'
-import type { Checklist, MachineAssignment, Vehicle, WorkOrder } from '@/types'
-import { CHECKLIST_TEMPLATES, PDF_HEADER, WORK_ORDER_STATUS, PRIORITY, CHECKLIST_TYPE_LABELS } from './constants'
+import type {
+  Checklist,
+  MachineAssignment,
+  Vehicle,
+  WorkOrder,
+  WorkOrderFile,
+  WorkOrderMaterial,
+  WorkOrderStatusHistory,
+  WorkOrderUpdateEntry,
+  WorkOrderWorker,
+} from '@/types'
+import {
+  CHECKLIST_TEMPLATES,
+  PDF_HEADER,
+  WORK_ORDER_STATUS,
+  PRIORITY,
+  CHECKLIST_TYPE_LABELS,
+  WORK_ORDER_FILE_CATEGORIES,
+  WORK_TYPE_OPTIONS,
+} from './constants'
 import { formatDate } from './utils'
 
 const BRAND: [number, number, number] = [26, 35, 126]
@@ -116,7 +134,19 @@ function infoGrid(doc: jsPDF, cursor: Cursor, rows: Array<[string, string]>) {
 
 /* ------------------------------ Work order ------------------------------ */
 
-export async function generateWorkOrderPdf(order: WorkOrder, items?: WorkOrder['items']) {
+export interface WorkOrderPdfExtras {
+  workers?: WorkOrderWorker[]
+  updates?: WorkOrderUpdateEntry[]
+  materials?: WorkOrderMaterial[]
+  files?: WorkOrderFile[]
+  history?: WorkOrderStatusHistory[]
+}
+
+export async function generateWorkOrderPdf(
+  order: WorkOrder,
+  items?: WorkOrder['items'],
+  extras: WorkOrderPdfExtras = {},
+) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const cursor: Cursor = { y: M, page: 1 }
@@ -135,14 +165,21 @@ export async function generateWorkOrderPdf(order: WorkOrder, items?: WorkOrder['
   doc.text(`Estado: ${status}    Prioridad: ${priority}`, PAGE_W - M, cursor.y, { align: 'right' })
   cursor.y += 14
 
+  const workType = WORK_TYPE_OPTIONS.find((t) => t.value === order.work_type)?.label ?? order.work_type ?? '—'
   sectionTitle(doc, cursor, 'Información general')
   infoGrid(doc, cursor, [
     ['Solicitado por', order.requested_by],
     ['Cliente', order.client],
     ['Fecha recepción', formatDate(order.reception_date)],
     ['Fecha entrega', formatDate(order.delivery_date)],
+    ['Fecha programada', formatDate(order.scheduled_date)],
+    ['Fecha inicio', formatDate(order.start_date)],
+    ['Tipo de trabajo', workType],
+    ['Progreso', `${order.progress}%`],
     ['Ubicación', order.location],
     ['Responsable asignado', order.assigned_to_name || 'Sin asignar'],
+    ['Vehículo', order.vehicle_label || '—'],
+    ['Maquinaria', order.machine_label || '—'],
   ])
 
   if (order.description) {
@@ -225,6 +262,95 @@ export async function generateWorkOrderPdf(order: WorkOrder, items?: WorkOrder['
     cursor.y += lines.length * 4 + 4
   }
 
+  const listRow = (left: string, right: string, note?: string) => {
+    const leftLines = doc.splitTextToSize(left, CONTENT_W - 52)
+    const noteLines = note ? doc.splitTextToSize(note, CONTENT_W - 4) : []
+    const height = Math.max(5, leftLines.length * 3.8 + noteLines.length * 3.6 + 1.5)
+    ensureSpace(doc, cursor, height + 2)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(...BLACK)
+    doc.text(leftLines, M + 1, cursor.y)
+    doc.setTextColor(...GRAY)
+    doc.text(right, PAGE_W - M - 1, cursor.y, { align: 'right' })
+    if (noteLines.length) {
+      doc.setTextColor(...GRAY)
+      doc.setFontSize(7.5)
+      doc.text(noteLines, M + 3, cursor.y + leftLines.length * 3.8)
+    }
+    doc.setDrawColor(235, 236, 242)
+    doc.line(M, cursor.y + height - 1, PAGE_W - M, cursor.y + height - 1)
+    cursor.y += height
+  }
+
+  const workers = extras.workers ?? []
+  if (workers.length) {
+    sectionTitle(doc, cursor, 'Personal asignado')
+    workers.forEach((w) => listRow(w.user_name, w.is_lead ? 'Responsable' : 'Trabajador'))
+    cursor.y += 3
+  }
+
+  const updates = extras.updates ?? []
+  if (updates.length) {
+    sectionTitle(doc, cursor, 'Avances registrados')
+    updates.forEach((u) =>
+      listRow(
+        `${u.description} (${u.progress}%)`,
+        formatDate(u.created_at, true),
+        `${u.user_name}${u.observation ? ` · ${u.observation}` : ''}`,
+      ),
+    )
+    cursor.y += 3
+  }
+
+  const materials = extras.materials ?? []
+  if (materials.length) {
+    sectionTitle(doc, cursor, 'Materiales utilizados')
+    materials.forEach((m) =>
+      listRow(
+        `${m.name} — ${m.quantity} ${m.unit}`,
+        formatDate(m.created_at),
+        [m.description, m.observations].filter(Boolean).join(' · ') || undefined,
+      ),
+    )
+    cursor.y += 3
+  }
+
+  const files = extras.files ?? []
+  if (files.length) {
+    sectionTitle(doc, cursor, 'Evidencias y documentos')
+    files.forEach((f) =>
+      listRow(
+        f.file_name,
+        WORK_ORDER_FILE_CATEGORIES[f.category]?.label ?? f.category,
+        `${f.uploaded_by_name} · ${formatDate(f.created_at)}`,
+      ),
+    )
+    cursor.y += 3
+  }
+
+  const history = extras.history ?? []
+  if (history.length) {
+    sectionTitle(doc, cursor, 'Historial de estados')
+    history.forEach((h) => {
+      const from = h.from_status ? WORK_ORDER_STATUS[h.from_status]?.label ?? h.from_status : '—'
+      const to = WORK_ORDER_STATUS[h.to_status]?.label ?? h.to_status
+      listRow(
+        `${from} → ${to}`,
+        formatDate(h.created_at, true),
+        `${h.changed_by_name}${h.observation ? ` · ${h.observation}` : ''}`,
+      )
+    })
+    cursor.y += 3
+  }
+
+  if (order.close_notes || order.close_result || order.cancellation_reason) {
+    sectionTitle(doc, cursor, 'Cierre / cancelación')
+    if (order.close_notes) infoGrid(doc, cursor, [['Trabajo realizado', order.close_notes]])
+    if (order.close_result) infoGrid(doc, cursor, [['Resultado', order.close_result]])
+    if (order.cancellation_reason) infoGrid(doc, cursor, [['Motivo de cancelación', order.cancellation_reason]])
+  }
+
   ensureSpace(doc, cursor, 40)
   const sig = await toDataUrl(order.signature_url || '')
   if (sig) {
@@ -243,6 +369,111 @@ export async function generateWorkOrderPdf(order: WorkOrder, items?: WorkOrder['
 
   drawFooter(doc)
   doc.save(`${order.code}-orden-de-trabajo.pdf`)
+}
+
+/* --------------------------- Work order report --------------------------- */
+
+export async function generateWorkOrdersReportPdf(
+  orders: WorkOrder[],
+  meta: {
+    from: string
+    to: string
+    avgDurationDays: number
+    indicators: {
+      total: number
+      pending: number
+      inProgress: number
+      paused: number
+      finished: number
+      closed: number
+      cancelled: number
+      overdue: number
+    }
+  },
+) {
+  const { jsPDF } = await import('jspdf')
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const cursor: Cursor = { y: M, page: 1 }
+  drawHeader(doc, cursor, 'REPORTE DE ÓRDENES DE TRABAJO')
+
+  doc.setTextColor(...BLACK)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.text('Reporte general de órdenes de trabajo', M, cursor.y)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(...GRAY)
+  doc.text(`Período: ${formatDate(meta.from)} al ${formatDate(meta.to)}`, M, cursor.y + 6)
+  cursor.y += 14
+
+  sectionTitle(doc, cursor, 'Resumen')
+  infoGrid(doc, cursor, [
+    ['Total de órdenes', String(meta.indicators.total)],
+    ['Pendientes', String(meta.indicators.pending)],
+    ['En ejecución', String(meta.indicators.inProgress)],
+    ['En espera', String(meta.indicators.paused)],
+    ['Finalizadas', String(meta.indicators.finished)],
+    ['Cerradas', String(meta.indicators.closed)],
+    ['Canceladas', String(meta.indicators.cancelled)],
+    ['Vencidas', String(meta.indicators.overdue)],
+    ['Duración media', `${meta.avgDurationDays} días`],
+  ])
+
+  sectionTitle(doc, cursor, 'Detalle de órdenes')
+  const cols = [
+    { label: 'Código', w: 24 },
+    { label: 'Título', w: CONTENT_W - 24 - 28 - 34 - 18 },
+    { label: 'Estado', w: 28 },
+    { label: 'Responsable', w: 34 },
+    { label: 'Creada', w: 18 },
+  ]
+  const drawHead = () => {
+    doc.setFillColor(...BRAND)
+    doc.rect(M, cursor.y, CONTENT_W, 7, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(7.5)
+    let x = M
+    cols.forEach((c) => {
+      doc.text(c.label, x + 1.5, cursor.y + 4.6)
+      x += c.w
+    })
+    cursor.y += 7
+  }
+  drawHead()
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.2)
+  orders.forEach((o) => {
+    const titleLines = doc.splitTextToSize(o.title, cols[1].w - 3)
+    const rowH = Math.max(7, titleLines.length * 3.4 + 3)
+    if (cursor.y + rowH > PAGE_H - 18) {
+      newPage(doc, cursor)
+      drawHead()
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.2)
+    }
+    if (orders.indexOf(o) % 2 === 0) {
+      doc.setFillColor(248, 249, 252)
+      doc.rect(M, cursor.y, CONTENT_W, rowH, 'F')
+    }
+    doc.setDrawColor(225, 227, 235)
+    doc.rect(M, cursor.y, CONTENT_W, rowH)
+    doc.setTextColor(...BLACK)
+    let x = M
+    doc.text(o.code, x + 1.5, cursor.y + 4.5)
+    x += cols[0].w
+    doc.text(titleLines, x + 1.5, cursor.y + 4.5)
+    x += cols[1].w
+    doc.text(WORK_ORDER_STATUS[o.status]?.label ?? o.status, x + 1.5, cursor.y + 4.5)
+    x += cols[2].w
+    doc.text(o.assigned_to_name || '—', x + 1.5, cursor.y + 4.5)
+    x += cols[3].w
+    doc.text(formatDate(o.created_at), x + 1.5, cursor.y + 4.5)
+    cursor.y += rowH
+  })
+
+  drawFooter(doc)
+  doc.save(`reporte-ot-${meta.from}-${meta.to}.pdf`)
 }
 
 /* ------------------------- Machine assignment ------------------------- */

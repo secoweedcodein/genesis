@@ -86,18 +86,18 @@ export function LoginPage() {
           </div>
           <Card className="p-7">
             <div className="mb-6">
-              <h2 className="text-2xl font-bold">Iniciar sesiÃ³n</h2>
+              <h2 className="text-2xl font-bold">Iniciar sesion</h2>
               <p className="mt-1 text-sm text-muted-foreground">Accede con tu cuenta corporativa.</p>
             </div>
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="email">Correo electrÃ³nico</Label>
+                <Label htmlFor="email">Correo electronico</Label>
                 <Input id="email" type="email" placeholder="nombre@genesis.cl" autoComplete="email" {...register('email')} />
                 {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="password">ContraseÃ±a</Label>
+                <Label htmlFor="password">Contraseña</Label>
                 <div className="relative">
                   <Input
                     id="password"

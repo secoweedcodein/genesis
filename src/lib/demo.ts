@@ -7,6 +7,12 @@ import type {
   Profile,
   Vehicle,
   WorkOrder,
+  WorkOrderFile,
+  WorkOrderMaterial,
+  WorkOrderStatus,
+  WorkOrderStatusHistory,
+  WorkOrderUpdateEntry,
+  WorkOrderWorker,
 } from '@/types'
 
 export interface DemoDB {
@@ -18,6 +24,11 @@ export interface DemoDB {
   checklists: Checklist[]
   notifications: Notification[]
   activity_log: ActivityLog[]
+  work_order_workers: WorkOrderWorker[]
+  work_order_status_history: WorkOrderStatusHistory[]
+  work_order_updates: WorkOrderUpdateEntry[]
+  work_order_materials: WorkOrderMaterial[]
+  work_order_files: WorkOrderFile[]
 }
 
 const KEY = 'genesis_demo_db_v1'
@@ -53,6 +64,43 @@ function items(list: Array<[string, string, string]>) {
   }))
 }
 
+const LEGACY_STATUS_MAP: Record<string, WorkOrderStatus> = {
+  pendiente: 'pendiente_aprobacion',
+  en_progreso: 'en_ejecucion',
+  en_revision: 'en_espera',
+  completada: 'finalizada',
+  cancelada: 'cancelada',
+}
+
+function baseOrder(): Omit<WorkOrder, 'id' | 'code' | 'title' | 'description' | 'status' | 'priority' | 'client' | 'location' | 'requested_by' | 'reception_date' | 'delivery_date' | 'created_by' | 'created_at' | 'updated_at' | 'items' | 'reception'> {
+  return {
+    work_type: 'general',
+    assigned_to: null,
+    assigned_to_name: null,
+    scheduled_date: null,
+    start_date: null,
+    started_at: null,
+    finished_at: null,
+    progress: 0,
+    vehicle_id: null,
+    machine_id: null,
+    observations: '',
+    signature_url: null,
+    approved_at: null,
+    approved_by: null,
+    closed_at: null,
+    closed_by: null,
+    close_notes: null,
+    close_result: null,
+    reopened_at: null,
+    reopened_by: null,
+    reopen_reason: null,
+    cancelled_at: null,
+    cancelled_by: null,
+    cancellation_reason: null,
+  }
+}
+
 function seed(): DemoDB {
   const profiles: Profile[] = DEMO_ACCOUNTS.map((a) => ({
     ...a,
@@ -63,11 +111,13 @@ function seed(): DemoDB {
 
   const work_orders: WorkOrder[] = [
     {
+      ...baseOrder(),
       id: 'wo-1',
       code: 'OT-2026-001',
       title: 'Montaje estructural nave 3',
       description: 'Montaje de pilares y vigas de acero para ampliación de nave industrial.',
-      status: 'en_progreso',
+      work_type: 'montaje',
+      status: 'en_ejecucion',
       priority: 'alta',
       client: 'Minera Los Andes',
       location: 'Sector Norte, Planta 3',
@@ -76,6 +126,10 @@ function seed(): DemoDB {
       requested_by: 'Camila Rojas',
       reception_date: dateOnly(-6),
       delivery_date: dateOnly(4),
+      scheduled_date: dateOnly(4),
+      start_date: dateOnly(-5),
+      started_at: iso(5),
+      progress: 45,
       observations: 'Coordinar izaje con grúa de 50 toneladas. Uso obligatorio de arnés.',
       reception: { received_by: 'Diego Fuentes', guide_number: 'G-2026-0091', date: dateOnly(-6) },
       items: items([
@@ -85,17 +139,18 @@ function seed(): DemoDB {
         ['Pernos de anclaje M24', 'CC-101', 'REF-004'],
         ['Cartelas de refuerzo', 'CC-100', 'REF-005'],
       ]),
-      signature_url: null,
       created_by: 'demo-admin',
       created_at: iso(6),
       updated_at: iso(1),
     },
     {
+      ...baseOrder(),
       id: 'wo-2',
       code: 'OT-2026-002',
       title: 'Mantención preventiva grúa horquilla',
       description: 'Revisión completa y cambio de aceites de grúa horquilla Toyota.',
-      status: 'pendiente',
+      work_type: 'mantencion',
+      status: 'pendiente_aprobacion',
       priority: 'media',
       client: 'Logística Central',
       location: 'Bodega A',
@@ -104,6 +159,7 @@ function seed(): DemoDB {
       requested_by: 'Valentina Soto',
       reception_date: dateOnly(-2),
       delivery_date: dateOnly(6),
+      scheduled_date: dateOnly(6),
       observations: '',
       reception: { received_by: 'Valentina Soto', guide_number: 'G-2026-0104', date: dateOnly(-2) },
       items: items([
@@ -111,17 +167,18 @@ function seed(): DemoDB {
         ['Aceite hidráulico 20L', 'CC-200', 'REF-011'],
         ['Filtro de aire', 'CC-200', 'REF-012'],
       ]),
-      signature_url: null,
       created_by: 'demo-supervisor',
       created_at: iso(2),
       updated_at: iso(2),
     },
     {
+      ...baseOrder(),
       id: 'wo-3',
       code: 'OT-2026-003',
       title: 'Instalación eléctrica tablero principal',
       description: 'Cableado y conexión de tablero eléctrico de fuerza.',
-      status: 'en_revision',
+      work_type: 'montaje',
+      status: 'en_espera',
       priority: 'urgente',
       client: 'Agroindustrial Sur',
       location: 'Planta de proceso',
@@ -130,6 +187,10 @@ function seed(): DemoDB {
       requested_by: 'Camila Rojas',
       reception_date: dateOnly(-12),
       delivery_date: dateOnly(-1),
+      scheduled_date: dateOnly(-2),
+      start_date: dateOnly(-10),
+      started_at: iso(10),
+      progress: 60,
       observations: 'Pendiente certificación SEC.',
       reception: { received_by: 'Diego Fuentes', guide_number: 'G-2026-0077', date: dateOnly(-12) },
       items: items([
@@ -137,17 +198,18 @@ function seed(): DemoDB {
         ['Cable 3x16 AWG', 'CC-300', 'REF-021'],
         ['Interruptor diferencial', 'CC-301', 'REF-022'],
       ]),
-      signature_url: null,
       created_by: 'demo-admin',
       created_at: iso(12),
       updated_at: iso(1),
     },
     {
+      ...baseOrder(),
       id: 'wo-4',
       code: 'OT-2026-004',
       title: 'Reparación de pasarela peatonal',
       description: 'Reemplazo de barandas y pintura de pasarela.',
-      status: 'completada',
+      work_type: 'reparacion',
+      status: 'finalizada',
       priority: 'baja',
       client: 'Minera Los Andes',
       location: 'Sector Norte',
@@ -156,38 +218,44 @@ function seed(): DemoDB {
       requested_by: 'Camila Rojas',
       reception_date: dateOnly(-20),
       delivery_date: dateOnly(-10),
+      scheduled_date: dateOnly(-10),
+      start_date: dateOnly(-18),
+      started_at: iso(18),
+      finished_at: iso(10),
+      progress: 100,
+      close_notes: 'Se reemplazaron barandas y se aplicó pintura anticorrosiva.',
+      close_result: 'Trabajo conforme, sin observaciones.',
       observations: 'Trabajo entregado conforme.',
       reception: { received_by: 'Matías Silva', guide_number: 'G-2026-0054', date: dateOnly(-20) },
       items: items([
         ['Baranda metálica 6m', 'CC-100', 'REF-030'],
         ['Pintura anticorrosiva', 'CC-102', 'REF-031'],
       ]),
-      signature_url: null,
       created_by: 'demo-supervisor',
       created_at: iso(20),
       updated_at: iso(10),
     },
     {
+      ...baseOrder(),
       id: 'wo-5',
       code: 'OT-2026-005',
       title: 'Fabricación de plataforma de carga',
       description: 'Construcción de plataforma metálica para carga pesada.',
-      status: 'pendiente',
+      work_type: 'fabricacion',
+      status: 'borrador',
       priority: 'alta',
       client: 'Transportes Vega',
       location: 'Taller central',
-      assigned_to: null,
-      assigned_to_name: null,
       requested_by: 'Valentina Soto',
       reception_date: dateOnly(0),
       delivery_date: dateOnly(12),
+      scheduled_date: dateOnly(12),
       observations: '',
       reception: { received_by: 'Valentina Soto', guide_number: 'G-2026-0110', date: dateOnly(0) },
       items: items([
         ['Plancha de acero 6mm', 'CC-400', 'REF-040'],
         ['Perfil cuadrado 50x50', 'CC-400', 'REF-041'],
       ]),
-      signature_url: null,
       created_by: 'demo-admin',
       created_at: iso(0),
       updated_at: iso(0),
@@ -382,12 +450,63 @@ function seed(): DemoDB {
     },
   ]
 
+  const work_order_workers: WorkOrderWorker[] = [
+    {
+      id: 'wow-1', work_order_id: 'wo-1', user_id: 'demo-supervisor', user_name: 'Diego Fuentes',
+      is_lead: true, assigned_by: 'demo-admin', assigned_by_name: 'Camila Rojas',
+      assigned_at: iso(5), removed_at: null, removed_by: null, removed_by_name: '',
+    },
+    {
+      id: 'wow-2', work_order_id: 'wo-1', user_id: 'demo-operador', user_name: 'Matías Silva',
+      is_lead: false, assigned_by: 'demo-admin', assigned_by_name: 'Camila Rojas',
+      assigned_at: iso(5), removed_at: null, removed_by: null, removed_by_name: '',
+    },
+    {
+      id: 'wow-3', work_order_id: 'wo-2', user_id: 'demo-operador', user_name: 'Matías Silva',
+      is_lead: true, assigned_by: 'demo-supervisor', assigned_by_name: 'Diego Fuentes',
+      assigned_at: iso(2), removed_at: null, removed_by: null, removed_by_name: '',
+    },
+    {
+      id: 'wow-4', work_order_id: 'wo-3', user_id: 'demo-supervisor', user_name: 'Diego Fuentes',
+      is_lead: true, assigned_by: 'demo-admin', assigned_by_name: 'Camila Rojas',
+      assigned_at: iso(10), removed_at: null, removed_by: null, removed_by_name: '',
+    },
+    {
+      id: 'wow-5', work_order_id: 'wo-4', user_id: 'demo-operador', user_name: 'Matías Silva',
+      is_lead: true, assigned_by: 'demo-supervisor', assigned_by_name: 'Diego Fuentes',
+      assigned_at: iso(18), removed_at: null, removed_by: null, removed_by_name: '',
+    },
+  ]
+
+  const work_order_status_history: WorkOrderStatusHistory[] = [
+    { id: 'wsh-1', work_order_id: 'wo-1', from_status: 'borrador', to_status: 'pendiente_aprobacion', changed_by: 'demo-admin', changed_by_name: 'Camila Rojas', observation: 'Solicitud registrada', created_at: iso(6) },
+    { id: 'wsh-2', work_order_id: 'wo-1', from_status: 'pendiente_aprobacion', to_status: 'aprobada', changed_by: 'demo-admin', changed_by_name: 'Camila Rojas', observation: 'Aprobada por jefatura', created_at: iso(6, 11) },
+    { id: 'wsh-3', work_order_id: 'wo-1', from_status: 'aprobada', to_status: 'asignada', changed_by: 'demo-admin', changed_by_name: 'Camila Rojas', observation: 'Asignada a cuadrilla norte', created_at: iso(5) },
+    { id: 'wsh-4', work_order_id: 'wo-1', from_status: 'asignada', to_status: 'en_ejecucion', changed_by: 'demo-supervisor', changed_by_name: 'Diego Fuentes', observation: 'Inicio de trabajos en terreno', created_at: iso(5, 10) },
+    { id: 'wsh-5', work_order_id: 'wo-2', from_status: 'borrador', to_status: 'pendiente_aprobacion', changed_by: 'demo-supervisor', changed_by_name: 'Diego Fuentes', observation: '', created_at: iso(2) },
+    { id: 'wsh-6', work_order_id: 'wo-3', from_status: 'en_ejecucion', to_status: 'en_espera', changed_by: 'demo-supervisor', changed_by_name: 'Diego Fuentes', observation: 'En espera de certificación SEC', created_at: iso(1) },
+    { id: 'wsh-7', work_order_id: 'wo-4', from_status: 'en_ejecucion', to_status: 'finalizada', changed_by: 'demo-operador', changed_by_name: 'Matías Silva', observation: 'Trabajo terminado', created_at: iso(10) },
+  ]
+
+  const work_order_updates: WorkOrderUpdateEntry[] = [
+    { id: 'wup-1', work_order_id: 'wo-1', description: 'Montaje de pilares completado en eje 1-2', observation: 'Sin novedades', progress: 30, status: 'en_ejecucion', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(3) },
+    { id: 'wup-2', work_order_id: 'wo-1', description: 'Instalación de vigas y placas base', observation: 'Se solicita grúa para próxima jornada', progress: 45, status: 'en_ejecucion', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(1) },
+    { id: 'wup-3', work_order_id: 'wo-3', description: 'Cableado de tablero al 60%', observation: 'Pendiente inspección SEC', progress: 60, status: 'en_espera', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(2) },
+  ]
+
+  const work_order_materials: WorkOrderMaterial[] = [
+    { id: 'wom-1', work_order_id: 'wo-1', name: 'Pernos de anclaje M24', description: 'Pernos de alta resistencia', quantity: 32, unit: 'unidad', observations: '', inventory_item_id: null, registered_by: 'demo-supervisor', registered_by_name: 'Diego Fuentes', created_at: iso(2) },
+    { id: 'wom-2', work_order_id: 'wo-1', name: 'Electrodos 6013', description: 'Electrodos para soldadura', quantity: 5, unit: 'kg', observations: 'Consumo de soldadura estructural', inventory_item_id: null, registered_by: 'demo-operador', registered_by_name: 'Matías Silva', created_at: iso(1) },
+  ]
+
+  const work_order_files: WorkOrderFile[] = []
+
   const notifications: Notification[] = [
     {
       id: 'ntf-1',
       user_id: null,
-      title: 'OT en revisión',
-      message: 'La OT-2026-003 espera aprobación del supervisor.',
+      title: 'OT en espera',
+      message: 'La OT-2026-003 se encuentra en espera de certificación.',
       type: 'warning',
       read: false,
       link: '/work-orders/wo-3',
@@ -406,8 +525,8 @@ function seed(): DemoDB {
     {
       id: 'ntf-3',
       user_id: null,
-      title: 'OT completada',
-      message: 'La OT-2026-004 fue marcada como completada.',
+      title: 'OT finalizada',
+      message: 'La OT-2026-004 fue finalizada correctamente.',
       type: 'success',
       read: true,
       link: '/work-orders/wo-4',
@@ -416,13 +535,59 @@ function seed(): DemoDB {
   ]
 
   const activity_log: ActivityLog[] = [
-    { id: 'act-1', entity_type: 'work_order', entity_id: 'wo-3', action: 'estado', description: 'OT-2026-003 cambió a En revisión', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(1, 11) },
+    { id: 'act-1', entity_type: 'work_order', entity_id: 'wo-3', action: 'estado', description: 'OT-2026-003 cambió a en_espera', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(1, 11) },
     { id: 'act-2', entity_type: 'checklist', entity_id: 'chk-3', action: 'aprobado', description: 'Checklist EPP aprobado', user_id: 'demo-admin', user_name: 'Camila Rojas', created_at: iso(2, 15) },
-    { id: 'act-3', entity_type: 'work_order', entity_id: 'wo-4', action: 'creado', description: 'OT-2026-004 marcada como completada', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(10, 16) },
+    { id: 'act-3', entity_type: 'work_order', entity_id: 'wo-4', action: 'estado', description: 'OT-2026-004 marcada como finalizada', user_id: 'demo-supervisor', user_name: 'Diego Fuentes', created_at: iso(10, 16) },
     { id: 'act-4', entity_type: 'checklist', entity_id: 'chk-1', action: 'creado', description: 'Checklist Vehículo BCD-421 completado', user_id: 'demo-operador', user_name: 'Matías Silva', created_at: iso(3, 9) },
   ]
 
-  return { profiles, work_orders, vehicles, machines, machine_assignments: [], checklists, notifications, activity_log }
+  return {
+    profiles,
+    work_orders,
+    vehicles,
+    machines,
+    machine_assignments: [],
+    checklists,
+    notifications,
+    activity_log,
+    work_order_workers,
+    work_order_status_history,
+    work_order_updates,
+    work_order_materials,
+    work_order_files,
+  }
+}
+
+function upgradeWorkOrder(order: WorkOrder): WorkOrder {
+  const status = LEGACY_STATUS_MAP[order.status as string] ?? order.status
+  return {
+    ...baseOrder(),
+    ...order,
+    status,
+    work_type: order.work_type ?? 'general',
+    progress: typeof order.progress === 'number' ? order.progress : status === 'finalizada' ? 100 : 0,
+    scheduled_date: order.scheduled_date ?? order.delivery_date ?? null,
+  }
+}
+
+function upgradeDB(stored: Partial<DemoDB>): DemoDB {
+  const seedDB = seed()
+  const work_orders = (stored.work_orders ?? seedDB.work_orders).map(upgradeWorkOrder)
+  return {
+    profiles: stored.profiles ?? seedDB.profiles,
+    work_orders,
+    vehicles: stored.vehicles ?? seedDB.vehicles,
+    machines: stored.machines ?? seedDB.machines,
+    machine_assignments: stored.machine_assignments ?? [],
+    checklists: stored.checklists ?? seedDB.checklists,
+    notifications: stored.notifications ?? seedDB.notifications,
+    activity_log: stored.activity_log ?? seedDB.activity_log,
+    work_order_workers: stored.work_order_workers ?? seedDB.work_order_workers,
+    work_order_status_history: stored.work_order_status_history ?? seedDB.work_order_status_history,
+    work_order_updates: stored.work_order_updates ?? seedDB.work_order_updates,
+    work_order_materials: stored.work_order_materials ?? seedDB.work_order_materials,
+    work_order_files: stored.work_order_files ?? [],
+  }
 }
 
 export function loadDemoDB(): DemoDB {
@@ -434,8 +599,7 @@ export function loadDemoDB(): DemoDB {
     return db
   }
   try {
-    const stored = JSON.parse(raw) as Partial<DemoDB>
-    const db = { ...stored, machine_assignments: stored.machine_assignments ?? [] } as DemoDB
+    const db = upgradeDB(JSON.parse(raw) as Partial<DemoDB>)
     window.localStorage.setItem(KEY, JSON.stringify(db))
     return db
   } catch {

@@ -2,10 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, FileText } from 'lucide-react'
-import { getWorkOrder, createWorkOrder, updateWorkOrder, listProfiles, uploadSignature } from '@/lib/db'
-import { useAuth } from '@/hooks/useAuth'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Save, FileText, Users, CalendarClock, Car, Cog } from 'lucide-react'
+import { listProfiles, listVehicles, listMachines } from '@/lib/db'
+import {
+  useWorkOrderQuery,
+  useWorkOrderWorkersQuery,
+  useSaveWorkOrderMutation,
+} from '@/features/work-orders/hooks/useWorkOrders'
+import type { WorkOrderPayload } from '@/features/work-orders/types/workOrders.types'
 import { PageHeader } from '@/components/PageHeader'
 import { SignaturePad } from '@/components/SignaturePad'
 import { Button } from '@/components/ui/button'
@@ -16,7 +21,7 @@ import { Select } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from '@/components/ui/toast'
-import { blankWorkOrderItems, WORK_ORDER_STATUS, PRIORITY } from '@/lib/constants'
+import { blankWorkOrderItems, WORK_TYPE_OPTIONS, PRIORITY } from '@/lib/constants'
 import { workOrderSchema, type WorkOrderValues } from '@/lib/validations'
 import { todayISO } from '@/lib/utils'
 import type { WorkOrderItem } from '@/types'
@@ -25,34 +30,40 @@ function defaults(): WorkOrderValues {
   return {
     title: '',
     description: '',
+    work_type: 'general',
     client: '',
     location: '',
     requested_by: '',
     priority: 'media',
-    status: 'pendiente',
+    status: 'borrador',
     assigned_to: null,
+    vehicle_id: null,
+    machine_id: null,
     reception_date: todayISO(),
     delivery_date: todayISO(),
+    scheduled_date: todayISO(),
+    start_date: '',
     observations: '',
     reception: { received_by: '', guide_number: '', date: todayISO() },
     items: blankWorkOrderItems(),
   }
 }
 
+const INITIAL_STATUSES = ['borrador', 'pendiente_aprobacion', 'aprobada'] as const
+
 export function WorkOrderFormPage() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const { user } = useAuth()
   const [signature, setSignature] = useState<string | null>(null)
+  const [selectedWorkers, setSelectedWorkers] = useState<string[]>([])
+  const [leadWorker, setLeadWorker] = useState<string>('')
 
-  const orderQuery = useQuery({
-    queryKey: ['work-order', id],
-    queryFn: () => getWorkOrder(id!),
-    enabled: isEdit,
-  })
+  const orderQuery = useWorkOrderQuery(isEdit ? id : undefined)
   const profiles = useQuery({ queryKey: ['profiles'], queryFn: listProfiles })
+  const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: listVehicles })
+  const machines = useQuery({ queryKey: ['machines'], queryFn: listMachines })
+  const workersQuery = useWorkOrderWorkersQuery(isEdit ? id : undefined)
 
   const {
     register,
@@ -75,14 +86,19 @@ export function WorkOrderFormPage() {
       reset({
         title: o.title,
         description: o.description,
+        work_type: o.work_type ?? 'general',
         client: o.client,
         location: o.location,
         requested_by: o.requested_by,
         priority: o.priority,
         status: o.status,
         assigned_to: o.assigned_to,
-        reception_date: o.reception_date,
-        delivery_date: o.delivery_date,
+        vehicle_id: o.vehicle_id,
+        machine_id: o.machine_id,
+        reception_date: o.reception_date ?? todayISO(),
+        delivery_date: o.delivery_date ?? todayISO(),
+        scheduled_date: o.scheduled_date ?? '',
+        start_date: o.start_date ?? '',
         observations: o.observations,
         reception: o.reception,
         items: items.slice(0, 15),
@@ -91,32 +107,52 @@ export function WorkOrderFormPage() {
     }
   }, [orderQuery.data, reset])
 
-  const mutation = useMutation({
-    mutationFn: async (values: WorkOrderValues) => {
-      let signatureUrl = signature
-      if (signature && signature.startsWith('data:')) {
-        signatureUrl = await uploadSignature(signature)
-      }
-      const ctx = { user_id: user?.id ?? null, user_name: user?.full_name ?? 'Sistema' }
-      const payload = { ...values, assigned_to: values.assigned_to ?? null, signature_url: signatureUrl }
-      if (isEdit && id) return updateWorkOrder(id, payload, ctx)
-      return createWorkOrder(payload, ctx)
-    },
-    onSuccess: (wo) => {
-      queryClient.invalidateQueries({ queryKey: ['work-orders'] })
-      queryClient.invalidateQueries({ queryKey: ['work-order', id] })
-      queryClient.invalidateQueries({ queryKey: ['activity'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      toast({ title: isEdit ? 'OT actualizada' : 'OT creada', description: wo.code, variant: 'success' })
-      navigate(`/work-orders/${wo.id}`)
-    },
-    onError: (e: Error) => toast({ title: 'No se pudo guardar', description: e.message, variant: 'error' }),
-  })
+  useEffect(() => {
+    if (workersQuery.data) {
+      setSelectedWorkers(workersQuery.data.map((w) => w.user_id).filter(Boolean) as string[])
+      const lead = workersQuery.data.find((w) => w.is_lead) ?? workersQuery.data[0]
+      setLeadWorker(lead?.user_id ?? '')
+    }
+  }, [workersQuery.data])
+
+  const mutation = useSaveWorkOrderMutation()
+
+  function handleSave(values: WorkOrderValues) {
+    const lead = leadWorker || selectedWorkers[0] || ''
+    mutation.mutate(
+      {
+        id: isEdit && id ? id : undefined,
+        values: values as WorkOrderPayload,
+        workers: selectedWorkers.map((uid) => ({ user_id: uid, is_lead: uid === lead })),
+        signature,
+      },
+      {
+        onSuccess: (wo) => {
+          toast({
+            title: isEdit ? 'OT actualizada' : 'OT creada',
+            description: wo.code,
+            variant: 'success',
+          })
+          navigate(`/work-orders/${wo.id}`)
+        },
+        onError: (e: Error) =>
+          toast({ title: 'No se pudo guardar', description: e.message, variant: 'error' }),
+      },
+    )
+  }
 
   const assignees = useMemo(
-    () => (profiles.data ?? []).filter((p) => p.role !== 'bodega'),
+    () => (profiles.data ?? []).filter((p) => p.role !== 'bodega' && p.active),
     [profiles.data],
   )
+
+  function toggleWorker(userId: string) {
+    setSelectedWorkers((prev) => {
+      const next = prev.includes(userId) ? prev.filter((x) => x !== userId) : [...prev, userId]
+      setLeadWorker((lead) => (next.includes(lead) ? lead : next[0] ?? ''))
+      return next
+    })
+  }
 
   if (isEdit && orderQuery.isLoading) {
     return (
@@ -141,7 +177,7 @@ export function WorkOrderFormPage() {
         }
       />
 
-      <form onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-5">
+      <form onSubmit={handleSubmit(handleSave)} className="space-y-5">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -159,36 +195,11 @@ export function WorkOrderFormPage() {
               <Textarea placeholder="Detalle de los trabajos a realizar..." {...register('description')} />
             </div>
             <div className="space-y-1.5">
-              <Label>Cliente *</Label>
-              <Input placeholder="Nombre del cliente" {...register('client')} />
-              {errors.client && <p className="text-xs text-destructive">{errors.client.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Ubicación</Label>
-              <Input placeholder="Sector / planta" {...register('location')} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Solicitado por *</Label>
-              <Input placeholder="Nombre de quien solicita" {...register('requested_by')} />
-              {errors.requested_by && <p className="text-xs text-destructive">{errors.requested_by.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Responsable asignado</Label>
-              <Select {...register('assigned_to')}>
-                <option value="">Sin asignar</option>
-                {assignees.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Estado</Label>
-              <Select {...register('status')}>
-                {Object.entries(WORK_ORDER_STATUS).map(([key, meta]) => (
-                  <option key={key} value={key}>
-                    {meta.label}
+              <Label>Tipo de trabajo</Label>
+              <Select {...register('work_type')}>
+                {WORK_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
                   </option>
                 ))}
               </Select>
@@ -203,16 +214,137 @@ export function WorkOrderFormPage() {
                 ))}
               </Select>
             </div>
+            {!isEdit && (
+              <div className="space-y-1.5">
+                <Label>Estado inicial</Label>
+                <Select {...register('status')}>
+                  {INITIAL_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status === 'borrador' ? 'Borrador' : status === 'pendiente_aprobacion' ? 'Pendiente de aprobación' : 'Aprobada'}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Cliente *</Label>
+              <Input placeholder="Nombre del cliente" {...register('client')} />
+              {errors.client && <p className="text-xs text-destructive">{errors.client.message}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Ubicación</Label>
+              <Input placeholder="Sector / planta" {...register('location')} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Solicitado por *</Label>
+              <Input placeholder="Nombre de quien solicita" {...register('requested_by')} />
+              {errors.requested_by && <p className="text-xs text-destructive">{errors.requested_by.message}</p>}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarClock className="h-4 w-4" /> Fechas y recursos
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
               <Label>Fecha de recepción *</Label>
               <Input type="date" {...register('reception_date')} />
               {errors.reception_date && <p className="text-xs text-destructive">{errors.reception_date.message}</p>}
             </div>
             <div className="space-y-1.5">
+              <Label>Fecha programada</Label>
+              <Input type="date" {...register('scheduled_date')} />
+            </div>
+            <div className="space-y-1.5">
               <Label>Fecha de entrega *</Label>
               <Input type="date" {...register('delivery_date')} />
               {errors.delivery_date && <p className="text-xs text-destructive">{errors.delivery_date.message}</p>}
             </div>
+            <div className="space-y-1.5">
+              <Label>Fecha de inicio</Label>
+              <Input type="date" {...register('start_date')} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                <Car className="h-3.5 w-3.5" /> Vehículo relacionado
+              </Label>
+              <Select {...register('vehicle_id')}>
+                <option value="">Sin vehículo</option>
+                {(vehicles.data ?? []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plate} · {v.brand} {v.model}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                <Cog className="h-3.5 w-3.5" /> Maquinaria relacionada
+              </Label>
+              <Select {...register('machine_id')}>
+                <option value="">Sin maquinaria</option>
+                {(machines.data ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.code} · {m.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Users className="h-4 w-4" /> Personal asignado
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {assignees.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No hay usuarios activos disponibles.</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {assignees.map((p) => {
+                  const checked = selectedWorkers.includes(p.id)
+                  return (
+                    <label
+                      key={p.id}
+                      className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition-colors hover:bg-accent"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-brand"
+                        checked={checked}
+                        onChange={() => toggleWorker(p.id)}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{p.full_name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {p.cargo ?? p.role}
+                        </span>
+                      </span>
+                      {checked && (
+                        <input
+                          type="radio"
+                          name="lead_worker"
+                          className="mt-1 h-4 w-4 accent-brand"
+                          title="Responsable principal"
+                          checked={leadWorker === p.id}
+                          onChange={() => setLeadWorker(p.id)}
+                        />
+                      )}
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Marca el círculo de un trabajador para designarlo como responsable principal.
+            </p>
           </CardContent>
         </Card>
 

@@ -1,6 +1,12 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/hooks/useAuth'
+import {
+  useWorkOrderQuery,
+  useDeleteWorkOrderMutation,
+  useTransitionWorkOrderMutation,
+} from '@/features/work-orders/hooks/useWorkOrders'
+import { getWorkOrderPrintData } from '@/features/work-orders/services/workOrders.service'
 import {
   ArrowLeft,
   Pencil,
@@ -13,15 +19,23 @@ import {
   Trash2,
   FileText,
   PenLine,
+  RefreshCw,
+  Truck,
+  Wrench,
+  ShieldCheck,
+  XCircle,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { getWorkOrder, updateWorkOrder, deleteWorkOrder, listProfiles, listActivity } from '@/lib/db'
 import { generateWorkOrderPdf } from '@/lib/pdf'
-import { useAuth } from '@/hooks/useAuth'
 import { StatusBadge } from '@/components/StatusBadge'
+import { StatusTransitionDialog } from '@/components/work-orders/StatusTransitionDialog'
+import { WorkOrderWorkersCard } from '@/components/work-orders/WorkOrderWorkersCard'
+import { WorkOrderUpdatesCard } from '@/components/work-orders/WorkOrderUpdatesCard'
+import { WorkOrderMaterialsCard } from '@/components/work-orders/WorkOrderMaterialsCard'
+import { WorkOrderFilesCard } from '@/components/work-orders/WorkOrderFilesCard'
+import { WorkOrderHistoryCard } from '@/components/work-orders/WorkOrderHistoryCard'
 import { Button } from '@/components/ui/button'
-import { Select } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
@@ -34,54 +48,28 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
-import { WORK_ORDER_STATUS, PRIORITY } from '@/lib/constants'
+import { WORK_ORDER_STATUS, PRIORITY, WORK_TYPE_OPTIONS } from '@/lib/constants'
 import { formatDate } from '@/lib/utils'
-import type { WorkOrder } from '@/types'
+import { filterAllowedTransitions, isWorkingStatus } from '@/lib/work-orders'
 
 export function WorkOrderDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const { user, can } = useAuth()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showTransition, setShowTransition] = useState(false)
   const [generating, setGenerating] = useState(false)
 
-  const { data: order, isLoading } = useQuery({
-    queryKey: ['work-order', id],
-    queryFn: () => getWorkOrder(id!),
-    enabled: !!id,
-  })
-  const profiles = useQuery({ queryKey: ['profiles'], queryFn: listProfiles })
-  const activity = useQuery({ queryKey: ['activity'], queryFn: () => listActivity(100) })
-
-  const ctx = { user_id: user?.id ?? null, user_name: user?.full_name ?? 'Sistema' }
-
-  const updateMutation = useMutation({
-    mutationFn: (payload: Partial<WorkOrder>) => updateWorkOrder(id!, payload, ctx),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work-order', id] })
-      queryClient.invalidateQueries({ queryKey: ['work-orders'] })
-      queryClient.invalidateQueries({ queryKey: ['activity'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      toast({ title: 'OT actualizada', variant: 'success' })
-    },
-    onError: (e: Error) => toast({ title: 'Error', description: e.message, variant: 'error' }),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteWorkOrder(id!),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['work-orders'] })
-      toast({ title: 'OT eliminada', variant: 'success' })
-      navigate('/work-orders')
-    },
-  })
+  const { data: order, isLoading } = useWorkOrderQuery(id)
+  const transitionMutation = useTransitionWorkOrderMutation()
+  const deleteMutation = useDeleteWorkOrderMutation()
 
   async function handlePdf() {
     if (!order) return
     setGenerating(true)
     try {
-      await generateWorkOrderPdf(order)
+      const printData = await getWorkOrderPrintData(order.id)
+      await generateWorkOrderPdf(order, undefined, printData)
     } catch (e) {
       toast({ title: 'No se pudo generar el PDF', description: (e as Error).message, variant: 'error' })
     } finally {
@@ -114,7 +102,15 @@ export function WorkOrderDetailPage() {
   }
 
   const items = order.items.filter((i) => i.description || i.cost_center || i.reference)
-  const history = (activity.data ?? []).filter((a) => a.entity_id === order.id)
+  const allowedTransitions =
+    order.status === 'cerrada' && user?.role !== 'admin'
+      ? []
+      : filterAllowedTransitions(order.status, {
+          canApprove: can('approve_work_order'),
+          canExecute: can('execute_work_order') || can('close_work_order'),
+        })
+  const canTransition = allowedTransitions.length > 0
+  const workTypeLabel = WORK_TYPE_OPTIONS.find((t) => t.value === order.work_type)?.label
 
   return (
     <div className="animate-fade-in space-y-5">
@@ -132,15 +128,21 @@ export function WorkOrderDetailPage() {
           </div>
           <p className="mt-1 text-lg font-medium">{order.title}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
+            {workTypeLabel ? `${workTypeLabel} · ` : ''}
             Creada {formatDistanceToNow(new Date(order.created_at), { addSuffix: true, locale: es })}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canTransition && (
+            <Button onClick={() => setShowTransition(true)}>
+              <RefreshCw /> Cambiar estado
+            </Button>
+          )}
           <Button variant="outline" onClick={handlePdf} loading={generating}>
             <Download /> PDF
           </Button>
           {can('edit_work_order') && (
-            <Button asChild>
+            <Button variant="outline" asChild>
               <Link to={`/work-orders/${order.id}/edit`}>
                 <Pencil /> Editar
               </Link>
@@ -153,6 +155,53 @@ export function WorkOrderDetailPage() {
           )}
         </div>
       </div>
+
+      {isWorkingStatus(order.status) && (
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">Progreso de ejecución</span>
+            <span className="font-semibold text-primary">{order.progress}%</span>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${order.progress}%` }}
+            />
+          </div>
+        </Card>
+      )}
+
+      {order.status === 'cancelada' && (
+        <Card className="border-destructive/40 bg-destructive/5 p-4">
+          <div className="flex items-start gap-3">
+            <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+            <div>
+              <p className="text-sm font-semibold text-destructive">Orden cancelada</p>
+              <p className="text-sm text-muted-foreground">
+                {order.cancellation_reason || 'Sin motivo registrado.'}
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {order.status === 'cerrada' && (
+        <Card className="border-teal-500/40 bg-teal-500/5 p-4">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-600" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">Orden cerrada</p>
+              {order.close_notes && <p className="text-sm text-muted-foreground">{order.close_notes}</p>}
+              {order.close_result && (
+                <p className="text-sm text-muted-foreground">Resultado: {order.close_result}</p>
+              )}
+              {order.closed_at && (
+                <p className="text-xs text-muted-foreground">Cerrada el {formatDate(order.closed_at)}</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -169,7 +218,19 @@ export function WorkOrderDetailPage() {
                 <Info icon={User} label="Responsable" value={order.assigned_to_name || 'Sin asignar'} />
                 <Info icon={Calendar} label="Fecha recepción" value={formatDate(order.reception_date)} />
                 <Info icon={Calendar} label="Fecha entrega" value={formatDate(order.delivery_date)} />
+                <Info icon={Calendar} label="Fecha programada" value={formatDate(order.scheduled_date)} />
+                <Info icon={Calendar} label="Inicio" value={formatDate(order.start_date)} />
+                {order.vehicle_label && <Info icon={Truck} label="Vehículo" value={order.vehicle_label} />}
+                {order.machine_label && <Info icon={Wrench} label="Maquinaria" value={order.machine_label} />}
               </div>
+              {order.started_at && (
+                <p className="text-xs text-muted-foreground">
+                  Iniciada {formatDistanceToNow(new Date(order.started_at), { addSuffix: true, locale: es })}
+                  {order.finished_at
+                    ? ` · Finalizada ${formatDistanceToNow(new Date(order.finished_at), { addSuffix: true, locale: es })}`
+                    : ''}
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -246,76 +307,63 @@ export function WorkOrderDetailPage() {
               </CardContent>
             </Card>
           )}
+
+          <WorkOrderFilesCard order={order} canUpload={can('upload_work_order_files')} />
+          <WorkOrderHistoryCard order={order} />
         </div>
 
         <div className="space-y-5">
-          {can('edit_work_order') && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Gestión</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label>Estado</Label>
-                  <Select
-                    value={order.status}
-                    onChange={(e) => updateMutation.mutate({ status: e.target.value as WorkOrder['status'] })}
-                    disabled={updateMutation.isPending}
-                  >
-                    {Object.entries(WORK_ORDER_STATUS).map(([key, meta]) => (
-                      <option key={key} value={key}>
-                        {meta.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Responsable</Label>
-                  <Select
-                    value={order.assigned_to ?? ''}
-                    onChange={(e) => updateMutation.mutate({ assigned_to: e.target.value || null })}
-                    disabled={updateMutation.isPending}
-                  >
-                    <option value="">Sin asignar</option>
-                    {(profiles.data ?? [])
-                      .filter((p) => p.role !== 'bodega')
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.full_name}
-                        </option>
-                      ))}
-                  </Select>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          <WorkOrderWorkersCard order={order} canAssign={can('assign_work_order')} />
+          <WorkOrderUpdatesCard order={order} canExecute={can('execute_work_order')} />
+          <WorkOrderMaterialsCard order={order} canManage={can('manage_work_order_materials')} />
 
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="h-4 w-4" /> Historial
+                <Clock className="h-4 w-4" /> Fechas clave
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {history.length === 0 && <p className="text-sm text-muted-foreground">Sin movimientos registrados.</p>}
-              {history.map((h, i) => (
-                <div key={h.id}>
-                  <div className="flex gap-3">
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand dark:bg-primary" />
-                    <div>
-                      <p className="text-sm">{h.description}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {h.user_name} · {formatDistanceToNow(new Date(h.created_at), { addSuffix: true, locale: es })}
-                      </p>
-                    </div>
-                  </div>
-                  {i < history.length - 1 && <Separator className="my-2" />}
-                </div>
-              ))}
+            <CardContent className="space-y-2 text-sm">
+              <DateRow label="Aprobada" value={order.approved_at} />
+              <DateRow label="Iniciada" value={order.started_at} />
+              <DateRow label="Finalizada" value={order.finished_at} />
+              <DateRow label="Cerrada" value={order.closed_at} />
+              <DateRow label="Reabierta" value={order.reopened_at} />
+              <DateRow label="Cancelada" value={order.cancelled_at} />
+              {order.reopen_reason && (
+                <>
+                  <Separator className="my-2" />
+                  <p className="text-xs text-muted-foreground">Motivo reapertura</p>
+                  <p>{order.reopen_reason}</p>
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
+
+      {showTransition && (
+        <StatusTransitionDialog
+          order={order}
+          open={showTransition}
+          onOpenChange={setShowTransition}
+          isAdmin={user?.role === 'admin'}
+          pending={transitionMutation.isPending}
+          allowedTransitions={allowedTransitions}
+          onConfirm={(to, opts) =>
+            transitionMutation.mutate(
+              { id: order.id, input: { to_status: to, ...opts } },
+              {
+                onSuccess: () => {
+                  setShowTransition(false)
+                  toast({ title: 'Estado actualizado', variant: 'success' })
+                },
+                onError: (e: Error) => toast({ title: 'Error', description: e.message, variant: 'error' }),
+              },
+            )
+          }
+        />
+      )}
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
@@ -329,7 +377,19 @@ export function WorkOrderDetailPage() {
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
               Cancelar
             </Button>
-            <Button variant="destructive" loading={deleteMutation.isPending} onClick={() => deleteMutation.mutate()}>
+            <Button
+              variant="destructive"
+              loading={deleteMutation.isPending}
+              onClick={() =>
+                deleteMutation.mutate(order.id, {
+                  onSuccess: () => {
+                    toast({ title: 'OT eliminada', variant: 'success' })
+                    navigate('/work-orders')
+                  },
+                  onError: (e: Error) => toast({ title: 'Error', description: e.message, variant: 'error' }),
+                })
+              }
+            >
               <Trash2 /> Eliminar
             </Button>
           </DialogFooter>
@@ -337,10 +397,6 @@ export function WorkOrderDetailPage() {
       </Dialog>
     </div>
   )
-}
-
-function Label({ children }: { children: ReactNode }) {
-  return <p className="text-xs font-medium text-muted-foreground">{children}</p>
 }
 
 function Info({
@@ -359,6 +415,15 @@ function Info({
         <p className="text-xs text-muted-foreground">{label}</p>
         <p className="truncate text-sm font-medium">{value}</p>
       </div>
+    </div>
+  )
+}
+
+function DateRow({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium">{value ? formatDate(value) : '—'}</span>
     </div>
   )
 }

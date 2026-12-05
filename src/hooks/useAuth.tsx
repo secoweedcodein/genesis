@@ -23,6 +23,14 @@ type Permission =
   | 'create_work_order'
   | 'edit_work_order'
   | 'delete_work_order'
+  | 'approve_work_order'
+  | 'execute_work_order'
+  | 'close_work_order'
+  | 'reopen_work_order'
+  | 'assign_work_order'
+  | 'upload_work_order_files'
+  | 'manage_work_order_materials'
+  | 'view_reports'
   | 'approve_checklist'
   | 'create_checklist'
   | 'manage_vehicles'
@@ -34,6 +42,14 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     'create_work_order',
     'edit_work_order',
     'delete_work_order',
+    'approve_work_order',
+    'execute_work_order',
+    'close_work_order',
+    'reopen_work_order',
+    'assign_work_order',
+    'upload_work_order_files',
+    'manage_work_order_materials',
+    'view_reports',
     'approve_checklist',
     'create_checklist',
     'manage_vehicles',
@@ -42,13 +58,26 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   supervisor: [
     'create_work_order',
     'edit_work_order',
+    'approve_work_order',
+    'execute_work_order',
+    'close_work_order',
+    'assign_work_order',
+    'upload_work_order_files',
+    'manage_work_order_materials',
+    'view_reports',
     'approve_checklist',
     'create_checklist',
     'manage_vehicles',
     'manage_machines',
   ],
-  operador: ['create_checklist'],
-  bodega: ['create_checklist'],
+  operador: [
+    'execute_work_order',
+    'close_work_order',
+    'upload_work_order_files',
+    'manage_work_order_materials',
+    'create_checklist',
+  ],
+  bodega: ['upload_work_order_files', 'manage_work_order_materials', 'create_checklist'],
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)

@@ -1,4 +1,4 @@
-import type { ChecklistType } from '@/types'
+import type { ChecklistType, WorkOrderStatus } from '@/types'
 
 export const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrador',
@@ -11,25 +11,45 @@ export const WORK_ORDER_STATUS: Record<
   string,
   { label: string; className: string; dot: string }
 > = {
-  pendiente: {
-    label: 'Pendiente',
+  borrador: {
+    label: 'Borrador',
+    className: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300',
+    dot: 'bg-slate-400',
+  },
+  pendiente_aprobacion: {
+    label: 'Pendiente de aprobación',
     className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-400',
     dot: 'bg-amber-500',
   },
-  en_progreso: {
-    label: 'En progreso',
+  aprobada: {
+    label: 'Aprobada',
+    className: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-400',
+    dot: 'bg-sky-500',
+  },
+  asignada: {
+    label: 'Asignada',
+    className: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-400',
+    dot: 'bg-indigo-500',
+  },
+  en_ejecucion: {
+    label: 'En ejecución',
     className: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-400',
     dot: 'bg-blue-500',
   },
-  en_revision: {
-    label: 'En revisión',
+  en_espera: {
+    label: 'En espera',
     className: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-400',
     dot: 'bg-violet-500',
   },
-  completada: {
-    label: 'Completada',
+  finalizada: {
+    label: 'Finalizada',
     className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-400',
     dot: 'bg-emerald-500',
+  },
+  cerrada: {
+    label: 'Cerrada',
+    className: 'bg-teal-100 text-teal-800 dark:bg-teal-500/15 dark:text-teal-400',
+    dot: 'bg-teal-500',
   },
   cancelada: {
     label: 'Cancelada',
@@ -37,6 +57,75 @@ export const WORK_ORDER_STATUS: Record<
     dot: 'bg-red-500',
   },
 }
+
+export const WORK_ORDER_TRANSITIONS: Record<WorkOrderStatus, WorkOrderStatus[]> = {
+  borrador: ['pendiente_aprobacion', 'aprobada', 'cancelada'],
+  pendiente_aprobacion: ['aprobada', 'borrador', 'cancelada'],
+  aprobada: ['asignada', 'cancelada'],
+  asignada: ['en_ejecucion', 'aprobada', 'cancelada'],
+  en_ejecucion: ['en_espera', 'finalizada', 'cancelada'],
+  en_espera: ['en_ejecucion', 'cancelada'],
+  finalizada: ['cerrada', 'en_ejecucion', 'cancelada'],
+  cerrada: ['finalizada'],
+  cancelada: [],
+}
+
+export const WORK_ORDER_ACTIVE_STATUSES: WorkOrderStatus[] = [
+  'pendiente_aprobacion',
+  'aprobada',
+  'asignada',
+  'en_ejecucion',
+  'en_espera',
+]
+
+export const WORK_ORDER_CLOSED_STATUSES: WorkOrderStatus[] = ['finalizada', 'cerrada']
+
+export const WORK_TYPE_OPTIONS = [
+  { value: 'general', label: 'Trabajo general' },
+  { value: 'mantencion', label: 'Mantención' },
+  { value: 'montaje', label: 'Montaje' },
+  { value: 'reparacion', label: 'Reparación' },
+  { value: 'inspeccion', label: 'Inspección' },
+  { value: 'traslado', label: 'Traslado / entrega' },
+  { value: 'fabricacion', label: 'Fabricación' },
+  { value: 'otro', label: 'Otro' },
+]
+
+export const MATERIAL_UNITS = [
+  'unidad',
+  'kg',
+  'ton',
+  'm',
+  'm2',
+  'm3',
+  'lt',
+  'gal',
+  'caja',
+  'rollo',
+  'saco',
+  'hora',
+]
+
+export const WORK_ORDER_FILE_CATEGORIES: Record<string, { label: string }> = {
+  evidencia: { label: 'Evidencia' },
+  documento: { label: 'Documento' },
+  informe: { label: 'Informe' },
+  otro: { label: 'Otro' },
+}
+
+export const WORK_ORDER_FILE_MAX_BYTES = 10 * 1024 * 1024
+export const WORK_ORDER_FILE_ACCEPT =
+  '.jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx'
+export const WORK_ORDER_FILE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
 
 export const PRIORITY: Record<string, { label: string; className: string }> = {
   baja: { label: 'Baja', className: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300' },

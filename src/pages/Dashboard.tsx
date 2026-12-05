@@ -26,7 +26,8 @@ import {
 } from 'recharts'
 import { formatDistanceToNow } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { listWorkOrders, listVehicles, listMachines, listChecklists, listActivity } from '@/lib/db'
+import { listVehicles, listMachines, listChecklists, listActivity } from '@/lib/db'
+import { listWorkOrders } from '@/features/work-orders/services/workOrders.service'
 import { useAuth } from '@/hooks/useAuth'
 import { PageHeader } from '@/components/PageHeader'
 import { StatusBadge } from '@/components/StatusBadge'
@@ -50,10 +51,14 @@ const PIE_COLORS: Record<string, string> = {
 }
 
 const BAR_COLORS: Record<string, string> = {
-  pendiente: '#f59e0b',
-  en_progreso: '#3b82f6',
-  en_revision: '#8b5cf6',
-  completada: '#10b981',
+  borrador: '#94a3b8',
+  pendiente_aprobacion: '#f59e0b',
+  aprobada: '#0ea5e9',
+  asignada: '#6366f1',
+  en_ejecucion: '#3b82f6',
+  en_espera: '#8b5cf6',
+  finalizada: '#10b981',
+  cerrada: '#14b8a6',
   cancelada: '#ef4444',
 }
 
@@ -102,7 +107,9 @@ export function DashboardPage() {
     const ma = machines.data ?? []
     const cl = checklists.data ?? []
     return {
-      pendingWO: wo.filter((w) => w.status === 'pendiente').length,
+      pendingWO: wo.filter((w) =>
+        ['borrador', 'pendiente_aprobacion', 'aprobada', 'asignada'].includes(w.status),
+      ).length,
       inCheck: ve.filter((v) => v.status === 'en_chequeo').length,
       inCharge: ma.filter((m) => m.status === 'en_cargo').length,
       pendingChk: cl.filter((c) => c.status === 'pendiente').length,
@@ -127,7 +134,7 @@ export function DashboardPage() {
     const list: Array<{ id: string; title: string; detail: string; tone: string; link: string }> = []
     const today = new Date().toISOString().slice(0, 10)
     ;(workOrders.data ?? []).forEach((w) => {
-      if (w.delivery_date < today && w.status !== 'completada' && w.status !== 'cancelada') {
+      if (w.delivery_date && w.delivery_date < today && w.status !== 'finalizada' && w.status !== 'cerrada' && w.status !== 'cancelada') {
         list.push({
           id: `wo-${w.id}`,
           title: `${w.code} con entrega vencida`,
